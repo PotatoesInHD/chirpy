@@ -1,6 +1,7 @@
 # gitignore template from github
 # Binaries for programs and plugins
 chirpy
+out
 *.exe
 *.exe~
 *.dll

@@ -1,11 +1,24 @@
 package main
 
 import (
-	"fmt"
+//	"fmt"
+	"net/http"
+	"log"
 )
 
 
-func main() {
-	fmt.Println("Hello, World!")
+type Server struct{
+	ServeMux http.Handler
+	Addr string
+}
 
+func main() {
+	mux := http.NewServeMux()
+	s := Server{
+		ServeMux: mux,
+		Addr: ":8080",
+	}
+
+	mux.Handle("/", http.FileServer(http.Dir(".")))
+	log.Fatal(http.ListenAndServe(s.Addr, s.ServeMux))
 }
