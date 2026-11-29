@@ -11,25 +11,25 @@ import (
 
 
 type apiConfig struct {
-	fileserverHits atomic.Int32
+	fileServerHits atomic.Int32
 }
 
 func (a *apiConfig) hitsHandler(w http.ResponseWriter,req *http.Request) {
 	w.WriteHeader(http.StatusOK)
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-	io.WriteString(w, fmt.Sprintf("Hits: %d", a.fileserverHits.Load()))
+	io.WriteString(w, fmt.Sprintf("Hits: %d", a.fileServerHits.Load()))
 }
 
 func (a *apiConfig) resetHitsHandler(w http.ResponseWriter,req *http.Request) {
 	w.WriteHeader(http.StatusOK)
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-	a.fileserverHits.Store(0)
-	io.WriteString(w, fmt.Sprintf("Hits: %d", a.fileserverHits.Load()))
+	a.fileServerHits.Store(0)
+	io.WriteString(w, fmt.Sprintf("Hits: %d", a.fileServerHits.Load()))
 }
 
 func (a *apiConfig) middlewareMetricsInc(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		a.fileserverHits.Add(1)
+		a.fileServerHits.Add(1)
 		next.ServeHTTP(w, r)
 	})
 }
@@ -49,12 +49,12 @@ func healthHandler(w http.ResponseWriter, r *http.Request) {
 
 
 func main() {
-	apiCfg := apiConfig{}
+	apiCfg := apiConfig{fileServerHits: atomic.Int32{},}
 	mux := http.NewServeMux()
 	s := Server{ServeMux: mux, Addr: ":8080",}
-	mux.HandleFunc("/healthz", healthHandler)
-	mux.HandleFunc("/metrics", apiCfg.hitsHandler)
-	mux.HandleFunc("/reset", apiCfg.resetHitsHandler)
+	mux.HandleFunc("GET /healthz", healthHandler)
+	mux.HandleFunc("GET /metrics", apiCfg.hitsHandler)
+	mux.HandleFunc("POST /reset", apiCfg.resetHitsHandler)
 
 	fileHandler := http.StripPrefix("/app/", http.FileServer(http.Dir(".")))
 	mux.Handle("GET /app/", apiCfg.middlewareMetricsInc(fileHandler))
