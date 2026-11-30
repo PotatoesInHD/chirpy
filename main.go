@@ -52,9 +52,9 @@ func main() {
 	apiCfg := apiConfig{fileServerHits: atomic.Int32{},}
 	mux := http.NewServeMux()
 	s := Server{ServeMux: mux, Addr: ":8080",}
-	mux.HandleFunc("GET /healthz", healthHandler)
-	mux.HandleFunc("GET /metrics", apiCfg.hitsHandler)
-	mux.HandleFunc("POST /reset", apiCfg.resetHitsHandler)
+	mux.HandleFunc("GET /api/healthz", healthHandler)
+	mux.HandleFunc("GET /api/metrics", apiCfg.hitsHandler)
+	mux.HandleFunc("POST /api/reset", apiCfg.resetHitsHandler)
 
 	fileHandler := http.StripPrefix("/app/", http.FileServer(http.Dir(".")))
 	mux.Handle("GET /app/", apiCfg.middlewareMetricsInc(fileHandler))
