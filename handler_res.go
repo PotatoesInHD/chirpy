@@ -1,8 +1,10 @@
 package main
 
 import (
-	"net/http"
 	"encoding/json"
+	"net/http"
+	"strings"
+	"slices"
 )
 
 
@@ -27,4 +29,17 @@ func respondWithJSON(w http.ResponseWriter, code int, payload any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(code)
 	w.Write(res)
+}
+
+
+func chirpFilter(body string) string {
+	badWords := []string{"kerfuffle", "sharbert", "fornax"}
+	newBodySlice := strings.Split(body, " ")
+	for i, word := range newBodySlice {
+		if slices.Contains(badWords, strings.ToLower(word)) {
+			newBodySlice[i] = "****"
+		}
+	}
+	newBody := strings.Join(newBodySlice, " ")
+	return newBody
 }
