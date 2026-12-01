@@ -1,16 +1,22 @@
 package main
 
 import (
+	"os"
 	"log"
 	"net/http"
 	"sync/atomic"
+	"database/sql"
+	_ "github.com/lib/pq"
+	"github.com/joho/godotenv"
+	"github.com/PotatoesInHD/chirpy/internal/database"
 )
 
 
 type apiConfig struct {
 	fileServerHits atomic.Int32
-}
+	dbPtr  *database.Queries
 
+}
 
 type Server struct {
 		ServeMux http.Handler
@@ -19,7 +25,16 @@ type Server struct {
 
 
 func main() {
-	apiCfg := apiConfig{fileServerHits: atomic.Int32{},}
+	//load env variables
+	godotenv.Load()
+	dbURL := os.Getenv("DB_URL")
+	//open database
+	db, err := sql.Open("postgres", dbURL)
+		if err != nil {
+			log.Fatalf("error opening database: %v", err)
+		}
+	//config to store and access things
+	apiCfg := apiConfig{fileServerHits: atomic.Int32{}, dbPtr: database.New(db)}
 	//multiplexer that routes http stuff to different handlers
 	mux := http.NewServeMux()
 	//configure server
