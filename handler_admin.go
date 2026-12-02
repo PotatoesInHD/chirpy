@@ -6,7 +6,7 @@ import (
 	"net/http"
 )
 
-func (a *apiConfig) hitsHandler(w http.ResponseWriter, req *http.Request) {
+func (a *apiConfig) handlerHitsGet(w http.ResponseWriter, req *http.Request) {
 	w.WriteHeader(http.StatusOK)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	io.WriteString(w, fmt.Sprintf(
@@ -18,7 +18,7 @@ func (a *apiConfig) hitsHandler(w http.ResponseWriter, req *http.Request) {
 		</html>`, a.fileServerHits.Load()))
 }
 
-func (a *apiConfig) resetHitsHandler(w http.ResponseWriter, r *http.Request) {
+func (a *apiConfig) handlerResetPost(w http.ResponseWriter, r *http.Request) {
 	if a.platform != "dev" {
 		respondWithError(w, 403, "access denied")
 		return

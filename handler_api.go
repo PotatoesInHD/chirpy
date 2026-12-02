@@ -10,13 +10,13 @@ import (
 	"time"
 )
 
-func healthHandler(w http.ResponseWriter, r *http.Request) {
+func handlerHealthGet(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusOK)
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 	io.WriteString(w, "OK")
 }
 
-func (a *apiConfig) chirpsHandler(w http.ResponseWriter, r *http.Request) {
+func (a *apiConfig) handlerChirpsPost(w http.ResponseWriter, r *http.Request) {
 	type chirp struct {
 		ID        uuid.UUID `json:"id"`
 		CreatedAt time.Time `json:"created_at"`
@@ -65,7 +65,7 @@ func (a *apiConfig) chirpsHandler(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-func (a *apiConfig) createUserHandler(w http.ResponseWriter, r *http.Request) {
+func (a *apiConfig) handlerCreateUsersPost(w http.ResponseWriter, r *http.Request) {
 	type user struct {
 		ID        uuid.UUID `json:"id"`
 		CreatedAt time.Time `json:"created_at"`

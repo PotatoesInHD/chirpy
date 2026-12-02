@@ -39,15 +39,15 @@ func main() {
 	// configure server
 	s := Server{ServeMux: mux, Addr: ":8080"}
 	// configure handlers and patterns
-	mux.HandleFunc("GET /api/healthz", healthHandler)
-	mux.HandleFunc("GET /admin/metrics", apiCfg.hitsHandler)
-	mux.HandleFunc("POST /admin/reset", apiCfg.resetHitsHandler)
-	mux.HandleFunc("POST /api/chirps", apiCfg.chirpsHandler)
-	mux.HandleFunc("POST /api/users", apiCfg.createUserHandler)
+	mux.HandleFunc("GET /api/healthz", handlerHealthGet)
+	mux.HandleFunc("GET /admin/metrics", apiCfg.handlerHitsGet)
+	mux.HandleFunc("POST /admin/reset", apiCfg.handlerResetPost)
+	mux.HandleFunc("POST /api/chirps", apiCfg.handlerChirpsPost)
+	mux.HandleFunc("POST /api/users", apiCfg.handlerCreateUsersPost)
 	// strip prefix since url path doesnt match servers file path
-	fileHandler := http.StripPrefix("/app/", http.FileServer(http.Dir(".")))
+	handlerFileGet := http.StripPrefix("/app/", http.FileServer(http.Dir(".")))
 	// handler is registered using Handle instead of HandleFunc to allow use of middleware
-	mux.Handle("GET /app/", apiCfg.middlewareMetricsInc(fileHandler))
+	mux.Handle("GET /app/", apiCfg.middlewareMetricsInc(handlerFileGet))
 	// starts server
 	log.Fatal(http.ListenAndServe(s.Addr, s.ServeMux))
 }
