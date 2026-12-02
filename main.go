@@ -1,49 +1,49 @@
 package main
 
 import (
-	"os"
+	"database/sql"
+	"github.com/PotatoesInHD/chirpy/internal/database"
+	"github.com/joho/godotenv"
+	_ "github.com/lib/pq"
 	"log"
 	"net/http"
+	"os"
 	"sync/atomic"
-	"database/sql"
-	_ "github.com/lib/pq"
-	"github.com/joho/godotenv"
-	"github.com/PotatoesInHD/chirpy/internal/database"
 )
-
 
 type apiConfig struct {
 	fileServerHits atomic.Int32
-	dbPtr  *database.Queries
-
+	dbPtr          *database.Queries
+	platform       string
 }
 
 type Server struct {
-		ServeMux http.Handler
-		Addr string
-	}
-
+	ServeMux http.Handler
+	Addr     string
+}
 
 func main() {
 	//load env variables
 	godotenv.Load()
 	dbURL := os.Getenv("DB_URL")
+	platform := os.Getenv("PLATFORM")
 	//open database
 	db, err := sql.Open("postgres", dbURL)
-		if err != nil {
-			log.Fatalf("error opening database: %v", err)
-		}
+	if err != nil {
+		log.Fatalf("error opening database: %v", err)
+	}
 	//config to store and access things
-	apiCfg := apiConfig{fileServerHits: atomic.Int32{}, dbPtr: database.New(db)}
+	apiCfg := apiConfig{fileServerHits: atomic.Int32{}, dbPtr: database.New(db), platform: platform}
 	//multiplexer that routes http stuff to different handlers
 	mux := http.NewServeMux()
 	//configure server
-	s := Server{ServeMux: mux, Addr: ":8080",}
+	s := Server{ServeMux: mux, Addr: ":8080"}
 	//configure handlers and patterns
 	mux.HandleFunc("GET /api/healthz", healthHandler)
 	mux.HandleFunc("GET /admin/metrics", apiCfg.hitsHandler)
 	mux.HandleFunc("POST /admin/reset", apiCfg.resetHitsHandler)
 	mux.HandleFunc("POST /api/validate_chirp", chirpHandler)
+	mux.HandleFunc("POST /api/users", apiCfg.createUserHandler)
 	//strip prefix since url path doesnt match servers file path
 	fileHandler := http.StripPrefix("/app/", http.FileServer(http.Dir(".")))
 	//handler is registered using Handle instead of HandleFunc to allow use of middleware

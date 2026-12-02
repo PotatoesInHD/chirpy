@@ -1,13 +1,12 @@
 package main
 
 import (
-	"io"
 	"fmt"
+	"io"
 	"net/http"
 )
 
-
-func (a *apiConfig) hitsHandler(w http.ResponseWriter,req *http.Request) {
+func (a *apiConfig) hitsHandler(w http.ResponseWriter, req *http.Request) {
 	w.WriteHeader(http.StatusOK)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	io.WriteString(w, fmt.Sprintf(
@@ -19,14 +18,22 @@ func (a *apiConfig) hitsHandler(w http.ResponseWriter,req *http.Request) {
 		</html>`, a.fileServerHits.Load()))
 }
 
+func (a *apiConfig) resetHitsHandler(w http.ResponseWriter, r *http.Request) {
+	if a.platform != "dev" {
+		respondWithError(w, 403, fmt.Sprint("access denied"))
+		return
+	}
 
-func (a *apiConfig) resetHitsHandler(w http.ResponseWriter,req *http.Request) {
+	if err := a.dbPtr.DeleteUsers(r.Context()); err != nil {
+		respondWithError(w, 500, fmt.Sprintf("error deleting users: %s", err))
+		return
+	}
+
 	w.WriteHeader(http.StatusOK)
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 	a.fileServerHits.Store(0)
 	io.WriteString(w, fmt.Sprintf("Hits: %d", a.fileServerHits.Load()))
 }
-
 
 func (a *apiConfig) middlewareMetricsInc(next http.Handler) http.Handler {
 	//closure - http.HandlerFunc is an interface of http.Handler so its a valid return.

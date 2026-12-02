@@ -3,19 +3,17 @@ package main
 import (
 	"encoding/json"
 	"net/http"
-	"strings"
 	"slices"
+	"strings"
 )
-
 
 func respondWithError(w http.ResponseWriter, code int, msg string) {
 	type errorRespond struct {
 		Error string `json:"error"`
 	}
-	respBody := errorRespond{Error: msg,}
+	respBody := errorRespond{Error: msg}
 	respondWithJSON(w, code, respBody)
 }
-
 
 func respondWithJSON(w http.ResponseWriter, code int, payload any) {
 	respBody := payload
@@ -30,7 +28,6 @@ func respondWithJSON(w http.ResponseWriter, code int, payload any) {
 	w.WriteHeader(code)
 	w.Write(res)
 }
-
 
 func chirpFilter(body string) string {
 	badWords := []string{"kerfuffle", "sharbert", "fornax"}
