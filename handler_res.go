@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"slices"
 	"strings"
@@ -29,14 +30,13 @@ func respondWithJSON(w http.ResponseWriter, code int, payload any) {
 	w.Write(res)
 }
 
-func chirpFilter(body string) string {
+func chirpFilter(body string) error {
 	badWords := []string{"kerfuffle", "sharbert", "fornax"}
 	newBodySlice := strings.Split(body, " ")
 	for i, word := range newBodySlice {
 		if slices.Contains(badWords, strings.ToLower(word)) {
-			newBodySlice[i] = "****"
+			return fmt.Errorf("chirp contains badword: %s", newBodySlice[i])
 		}
 	}
-	newBody := strings.Join(newBodySlice, " ")
-	return newBody
+	return nil
 }

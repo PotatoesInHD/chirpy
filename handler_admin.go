@@ -20,7 +20,7 @@ func (a *apiConfig) hitsHandler(w http.ResponseWriter, req *http.Request) {
 
 func (a *apiConfig) resetHitsHandler(w http.ResponseWriter, r *http.Request) {
 	if a.platform != "dev" {
-		respondWithError(w, 403, fmt.Sprint("access denied"))
+		respondWithError(w, 403, "access denied")
 		return
 	}
 
@@ -36,7 +36,7 @@ func (a *apiConfig) resetHitsHandler(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *apiConfig) middlewareMetricsInc(next http.Handler) http.Handler {
-	//closure - http.HandlerFunc is an interface of http.Handler so its a valid return.
+	// closure - http.HandlerFunc is an interface of http.Handler so its a valid return.
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		a.fileServerHits.Add(1)
 		next.ServeHTTP(w, r)
