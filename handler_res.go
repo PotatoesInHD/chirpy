@@ -9,6 +9,7 @@ import (
 )
 
 func respondWithError(w http.ResponseWriter, code int, msg string) {
+	// after creating error struct respond with json
 	type errorRespond struct {
 		Error string `json:"error"`
 	}
@@ -18,6 +19,7 @@ func respondWithError(w http.ResponseWriter, code int, msg string) {
 
 func respondWithJSON(w http.ResponseWriter, code int, payload any) {
 	respBody := payload
+	// marshal struct into []bytes to be sent as json
 	res, err := json.Marshal(respBody)
 	if err != nil {
 		w.Header().Set("Content-Type", "application/json")

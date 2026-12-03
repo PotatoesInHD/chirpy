@@ -10,26 +10,46 @@ import (
 	"time"
 )
 
+type chirp struct {
+	ID        uuid.UUID `json:"id"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
+	Body      string    `json:"body"`
+	UserID    uuid.UUID `json:"user_id"`
+}
+
 func handlerHealthGet(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusOK)
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 	io.WriteString(w, "OK")
 }
 
-func (a *apiConfig) handlerChirpsPost(w http.ResponseWriter, r *http.Request) {
-	type chirp struct {
-		ID        uuid.UUID `json:"id"`
-		CreatedAt time.Time `json:"created_at"`
-		UpdatedAt time.Time `json:"updated_at"`
-		Body      string    `json:"body"`
-		UserID    uuid.UUID `json:"user_id"`
+func (a *apiConfig) handlerChirpsGet(w http.ResponseWriter, r *http.Request) {
+	// get chirps from db
+	dbChirps, err := a.dbPtr.GetChirps(r.Context())
+	if err != nil {
+		respondWithError(w, 500, err.Error())
 	}
+	// fill list of chirps
+	chirpSlice := make([]chirp, len(dbChirps))
+	for i, dbChirp := range dbChirps {
+		chirpSlice[i].ID = dbChirp.ID
+		chirpSlice[i].CreatedAt = dbChirp.CreatedAt
+		chirpSlice[i].UpdatedAt = dbChirp.UpdatedAt
+		chirpSlice[i].Body = dbChirp.Body
+		chirpSlice[i].UserID = dbChirp.UserID
+	}
+	// HTTP 200 OK, successful response status code
+	respondWithJSON(w, 200, chirpSlice)
+	return
+}
+
+func (a *apiConfig) handlerChirpsPost(w http.ResponseWriter, r *http.Request) {
 	// decode http request into json
 	decoder := json.NewDecoder(r.Body)
 	decodedChirp := chirp{}
-	err := decoder.Decode(&decodedChirp)
-	if err != nil {
-		respondWithError(w, 500, fmt.Sprintf("error decoding parameters: %s", err))
+	if err := decoder.Decode(&decodedChirp); err != nil {
+		respondWithError(w, 500, fmt.Sprintf("error decoding http request: %s", err))
 		return
 	}
 	// chirp body length check
@@ -38,7 +58,7 @@ func (a *apiConfig) handlerChirpsPost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// check for bad words
-	if err = chirpFilter(decodedChirp.Body); err != nil {
+	if err := chirpFilter(decodedChirp.Body); err != nil {
 		respondWithError(w, 400, err.Error())
 	}
 	// load up db params
@@ -55,7 +75,7 @@ func (a *apiConfig) handlerChirpsPost(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		respondWithError(w, 500, err.Error())
 	}
-	// load up user struct for response. HTTP 201 Created successful response status code
+	// load up user struct for response. HTTP 201 Created successfully response status code
 	respondWithJSON(w, 201, chirp{
 		ID:        dbChirp.ID,
 		CreatedAt: dbChirp.CreatedAt,
@@ -76,7 +96,7 @@ func (a *apiConfig) handlerCreateUsersPost(w http.ResponseWriter, r *http.Reques
 	decoder := json.NewDecoder(r.Body)
 	decodedUser := user{}
 	if err := decoder.Decode(&decodedUser); err != nil {
-		respondWithError(w, 500, fmt.Sprintf("error decoding parameters: %s", err))
+		respondWithError(w, 500, fmt.Sprintf("error decoding http request: %s", err))
 		return
 	}
 	// load up db params
@@ -93,7 +113,7 @@ func (a *apiConfig) handlerCreateUsersPost(w http.ResponseWriter, r *http.Reques
 		respondWithError(w, 500, fmt.Sprintf("error creating user in db: %s", err))
 		return
 	}
-	// load up user struct for response. HTTP 201 Created successful response status code
+	// load up user struct for response. HTTP 201 Created successfully response status code
 	respondWithJSON(w, 201, user{
 		ID:        dbUser.ID,
 		CreatedAt: dbUser.CreatedAt,
