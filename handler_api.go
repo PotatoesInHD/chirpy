@@ -3,11 +3,11 @@ package main
 import (
 	"encoding/json"
 	"fmt"
-	"github.com/PotatoesInHD/chirpy/internal/database"
-	"github.com/google/uuid"
 	"io"
 	"net/http"
 	"time"
+	"github.com/PotatoesInHD/chirpy/internal/database"
+	"github.com/google/uuid"
 )
 
 type chirp struct {
@@ -28,6 +28,7 @@ func (a *apiConfig) handlerChirpsGet(w http.ResponseWriter, r *http.Request) {
 	// get chirps from db
 	dbChirps, err := a.dbPtr.GetChirps(r.Context())
 	if err != nil {
+		// HTTP 500 Internal Server Error
 		respondWithError(w, 500, err.Error())
 	}
 	// fill list of chirps
@@ -44,21 +45,49 @@ func (a *apiConfig) handlerChirpsGet(w http.ResponseWriter, r *http.Request) {
 	return
 }
 
+func (a *apiConfig) handlerChirpByIDGet(w http.ResponseWriter, r *http.Request) {
+	// get {chirpID} from path value and parse the string into UUID
+	chirpID, err := uuid.Parse(r.PathValue("chirpID"))
+	if err != nil {
+		// HTTP 400 Bad Request
+		respondWithError(w, 400, fmt.Sprintf("error parsing chirp id: %s", err))
+		return
+	}
+	// get chirp from database based on chirpID
+	dbChirp, err := a.dbPtr.GetChirp(r.Context(), chirpID)
+	if err != nil {
+		// HTTP 404 Not Found
+		respondWithError(w, 404, err.Error())
+		return
+	}
+	// load up user struct for response. HTTP 200 OK, successful response status code
+	respondWithJSON(w, 200, chirp{
+		ID:        dbChirp.ID,
+		CreatedAt: dbChirp.CreatedAt,
+		UpdatedAt: dbChirp.UpdatedAt,
+		Body:      dbChirp.Body,
+		UserID:    dbChirp.UserID,
+	})
+}
+
 func (a *apiConfig) handlerChirpsPost(w http.ResponseWriter, r *http.Request) {
 	// decode http request into json
 	decoder := json.NewDecoder(r.Body)
 	decodedChirp := chirp{}
 	if err := decoder.Decode(&decodedChirp); err != nil {
+		// HTTP 500 Internal Server Error
 		respondWithError(w, 500, fmt.Sprintf("error decoding http request: %s", err))
 		return
 	}
 	// chirp body length check
 	if len(decodedChirp.Body) > 140 {
+		// HTTP 400 Bad Request
 		respondWithError(w, 400, "Chirp is too long")
 		return
 	}
 	// check for bad words
 	if err := chirpFilter(decodedChirp.Body); err != nil {
+		// HTTP 400 Bad Request
 		respondWithError(w, 400, err.Error())
 	}
 	// load up db params
@@ -73,6 +102,7 @@ func (a *apiConfig) handlerChirpsPost(w http.ResponseWriter, r *http.Request) {
 	// insert chirp into database
 	dbChirp, err := a.dbPtr.InsertChirp(r.Context(), dbInsertChirpParams)
 	if err != nil {
+		// HTTP 500 Internal Server Error
 		respondWithError(w, 500, err.Error())
 	}
 	// load up user struct for response. HTTP 201 Created successfully response status code
@@ -96,6 +126,7 @@ func (a *apiConfig) handlerCreateUsersPost(w http.ResponseWriter, r *http.Reques
 	decoder := json.NewDecoder(r.Body)
 	decodedUser := user{}
 	if err := decoder.Decode(&decodedUser); err != nil {
+		// HTTP 500 Internal Server Error
 		respondWithError(w, 500, fmt.Sprintf("error decoding http request: %s", err))
 		return
 	}
@@ -110,6 +141,7 @@ func (a *apiConfig) handlerCreateUsersPost(w http.ResponseWriter, r *http.Reques
 	// create user in db
 	dbUser, err := a.dbPtr.CreateUser(r.Context(), dbCreateUserParams)
 	if err != nil {
+		// HTTP 500 Internal Server Error
 		respondWithError(w, 500, fmt.Sprintf("error creating user in db: %s", err))
 		return
 	}

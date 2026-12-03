@@ -41,6 +41,7 @@ func main() {
 	// configure handlers and patterns
 	mux.HandleFunc("GET /api/healthz", handlerHealthGet)
 	mux.HandleFunc("GET /api/chirps", apiCfg.handlerChirpsGet)
+	mux.HandleFunc("GET /api/chirps/{chirpID}", apiCfg.handlerChirpByIDGet)
 	mux.HandleFunc("POST /api/chirps", apiCfg.handlerChirpsPost)
 	mux.HandleFunc("POST /api/users", apiCfg.handlerCreateUsersPost)
 	mux.HandleFunc("GET /admin/metrics", apiCfg.handlerHitsGet)
