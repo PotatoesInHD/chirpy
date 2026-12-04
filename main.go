@@ -38,14 +38,14 @@ func main() {
 	mux := http.NewServeMux()
 	// configure server
 	s := Server{ServeMux: mux, Addr: ":8080"}
-	// configure handlers and patterns
+	// configure api handlers and patterns
 	mux.HandleFunc("GET /api/healthz", handlerHealthGet)
 	mux.HandleFunc("GET /api/chirps", apiCfg.handlerChirpsGet)
 	mux.HandleFunc("GET /api/chirps/{chirpID}", apiCfg.handlerChirpByIDGet)
 	mux.HandleFunc("POST /api/chirps", apiCfg.handlerChirpsPost)
 	mux.HandleFunc("POST /api/users", apiCfg.handlerCreateUsersPost)
 	mux.HandleFunc("POST /api/login", apiCfg.handlerLoginPost)
-
+	// configure admin handlers and patterns
 	mux.HandleFunc("GET /admin/metrics", apiCfg.handlerHitsGet)
 	mux.HandleFunc("POST /admin/reset", apiCfg.handlerResetPost)
 	// strip prefix since url path doesnt match servers file path
