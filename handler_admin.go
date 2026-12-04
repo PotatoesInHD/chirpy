@@ -27,7 +27,7 @@ func (a *apiConfig) handlerResetPost(w http.ResponseWriter, r *http.Request) {
 
 	if err := a.dbPtr.DeleteUsers(r.Context()); err != nil {
 		// HTTP 500 Internal Server Error
-		respondWithError(w, 500, fmt.Sprintf("error deleting users: %s", err))
+		respondWithError(w, 500, fmt.Sprintf("error deleting users: %v", err))
 		return
 	}
 

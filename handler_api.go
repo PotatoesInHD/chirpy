@@ -3,11 +3,13 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/PotatoesInHD/chirpy/internal/auth"
+	"github.com/PotatoesInHD/chirpy/internal/database"
+	"github.com/google/uuid"
 	"io"
 	"net/http"
 	"time"
-	"github.com/PotatoesInHD/chirpy/internal/database"
-	"github.com/google/uuid"
+	"log"
 )
 
 type chirp struct {
@@ -16,6 +18,14 @@ type chirp struct {
 	UpdatedAt time.Time `json:"updated_at"`
 	Body      string    `json:"body"`
 	UserID    uuid.UUID `json:"user_id"`
+}
+
+type user struct {
+	ID        uuid.UUID `json:"id"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
+	Password  string    `json:"password"`
+	Email     string    `json:"email"`
 }
 
 func handlerHealthGet(w http.ResponseWriter, r *http.Request) {
@@ -42,7 +52,6 @@ func (a *apiConfig) handlerChirpsGet(w http.ResponseWriter, r *http.Request) {
 	}
 	// HTTP 200 OK, successful response status code
 	respondWithJSON(w, 200, chirpSlice)
-	return
 }
 
 func (a *apiConfig) handlerChirpByIDGet(w http.ResponseWriter, r *http.Request) {
@@ -50,7 +59,7 @@ func (a *apiConfig) handlerChirpByIDGet(w http.ResponseWriter, r *http.Request) 
 	chirpID, err := uuid.Parse(r.PathValue("chirpID"))
 	if err != nil {
 		// HTTP 400 Bad Request
-		respondWithError(w, 400, fmt.Sprintf("error parsing chirp id: %s", err))
+		respondWithError(w, 400, fmt.Sprintf("error parsing chirp id: %v", err))
 		return
 	}
 	// get chirp from database based on chirpID
@@ -76,7 +85,7 @@ func (a *apiConfig) handlerChirpsPost(w http.ResponseWriter, r *http.Request) {
 	decodedChirp := chirp{}
 	if err := decoder.Decode(&decodedChirp); err != nil {
 		// HTTP 500 Internal Server Error
-		respondWithError(w, 500, fmt.Sprintf("error decoding http request: %s", err))
+		respondWithError(w, 500, fmt.Sprintf("error decoding http request: %v", err))
 		return
 	}
 	// chirp body length check
@@ -116,33 +125,35 @@ func (a *apiConfig) handlerChirpsPost(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *apiConfig) handlerCreateUsersPost(w http.ResponseWriter, r *http.Request) {
-	type user struct {
-		ID        uuid.UUID `json:"id"`
-		CreatedAt time.Time `json:"created_at"`
-		UpdatedAt time.Time `json:"updated_at"`
-		Email     string    `json:"email"`
-	}
 	// decode http request into json
 	decoder := json.NewDecoder(r.Body)
 	decodedUser := user{}
 	if err := decoder.Decode(&decodedUser); err != nil {
 		// HTTP 500 Internal Server Error
-		respondWithError(w, 500, fmt.Sprintf("error decoding http request: %s", err))
+		respondWithError(w, 500, fmt.Sprintf("error decoding http request: %v", err))
+		return
+	}
+	// get password hash to store in db
+	hashPass, err := auth.HashPassword(decodedUser.Password)
+	if err != nil {
+		// HTTP 500 Internal Server Error
+		respondWithError(w, 500, err.Error())
 		return
 	}
 	// load up db params
 	timeNow := time.Now()
 	dbCreateUserParams := database.CreateUserParams{
-		ID:        uuid.New(),
-		CreatedAt: timeNow,
-		UpdatedAt: timeNow,
-		Email:     decodedUser.Email,
+		ID:             uuid.New(),
+		CreatedAt:      timeNow,
+		UpdatedAt:      timeNow,
+		HashedPassword: hashPass,
+		Email:          decodedUser.Email,
 	}
 	// create user in db
 	dbUser, err := a.dbPtr.CreateUser(r.Context(), dbCreateUserParams)
 	if err != nil {
 		// HTTP 500 Internal Server Error
-		respondWithError(w, 500, fmt.Sprintf("error creating user in db: %s", err))
+		respondWithError(w, 500, fmt.Sprintf("error creating user in db: %v", err))
 		return
 	}
 	// load up user struct for response. HTTP 201 Created successfully response status code
@@ -150,6 +161,45 @@ func (a *apiConfig) handlerCreateUsersPost(w http.ResponseWriter, r *http.Reques
 		ID:        dbUser.ID,
 		CreatedAt: dbUser.CreatedAt,
 		UpdatedAt: dbUser.UpdatedAt,
-		Email:     dbUser.Email,
+		// dont respond with password or hash
+		Email: dbUser.Email,
 	})
+}
+
+func (a *apiConfig) handlerLoginPost(w http.ResponseWriter, r *http.Request) {
+	// decode http request into json
+	decoder := json.NewDecoder(r.Body)
+	decodedUser := &user{}
+	if err := decoder.Decode(&decodedUser); err != nil {
+		// HTTP 500 Internal Server Error
+		respondWithError(w, 500, fmt.Sprintf("error decoding http request: %v", err))
+		return
+	}
+	// get user from db
+	dbUser, err := a.dbPtr.GetUserByEmail(r.Context(), decodedUser.Email)
+	if err != nil {
+		respondWithError(w, 401, "Incorrect email or password")
+		return
+	}
+	// check if password is a match to users hash.
+	matchPass, err := auth.CheckPasswordHash(decodedUser.Password, dbUser.HashedPassword)
+	if err != nil || !matchPass {
+		log.Printf("%v", err)
+		respondWithError(w, 401, "Incorrect email or password")
+		return
+	}
+	if !matchPass {
+		respondWithError(w, 401, "Incorrect email or password")
+		return
+	}
+
+	// load up user struct for response. HTTP 200 OK, successful response status code
+	respondWithJSON(w, 200, user{
+		ID:        dbUser.ID,
+		CreatedAt: dbUser.CreatedAt,
+		UpdatedAt: dbUser.UpdatedAt,
+		// dont respond with password or hash
+		Email: dbUser.Email,
+	})
+
 }

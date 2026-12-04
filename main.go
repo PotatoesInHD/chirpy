@@ -44,6 +44,8 @@ func main() {
 	mux.HandleFunc("GET /api/chirps/{chirpID}", apiCfg.handlerChirpByIDGet)
 	mux.HandleFunc("POST /api/chirps", apiCfg.handlerChirpsPost)
 	mux.HandleFunc("POST /api/users", apiCfg.handlerCreateUsersPost)
+	mux.HandleFunc("POST /api/login", apiCfg.handlerLoginPost)
+
 	mux.HandleFunc("GET /admin/metrics", apiCfg.handlerHitsGet)
 	mux.HandleFunc("POST /admin/reset", apiCfg.handlerResetPost)
 	// strip prefix since url path doesnt match servers file path
