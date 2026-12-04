@@ -7,9 +7,9 @@ import (
 	"github.com/PotatoesInHD/chirpy/internal/database"
 	"github.com/google/uuid"
 	"io"
+	"log"
 	"net/http"
 	"time"
-	"log"
 )
 
 type chirp struct {
@@ -98,6 +98,7 @@ func (a *apiConfig) handlerChirpsPost(w http.ResponseWriter, r *http.Request) {
 	if err := chirpFilter(decodedChirp.Body); err != nil {
 		// HTTP 400 Bad Request
 		respondWithError(w, 400, err.Error())
+		return
 	}
 	// load up db params
 	timeNow := time.Now()
@@ -113,6 +114,7 @@ func (a *apiConfig) handlerChirpsPost(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		// HTTP 500 Internal Server Error
 		respondWithError(w, 500, err.Error())
+		return
 	}
 	// load up user struct for response. HTTP 201 Created successfully response status code
 	respondWithJSON(w, 201, chirp{
@@ -178,12 +180,13 @@ func (a *apiConfig) handlerLoginPost(w http.ResponseWriter, r *http.Request) {
 	// get user from db
 	dbUser, err := a.dbPtr.GetUserByEmail(r.Context(), decodedUser.Email)
 	if err != nil {
+		log.Printf("get user by email from db: %v", err)
 		respondWithError(w, 401, "Incorrect email or password")
 		return
 	}
 	// check if password is a match to users hash.
 	matchPass, err := auth.CheckPasswordHash(decodedUser.Password, dbUser.HashedPassword)
-	if err != nil || !matchPass {
+	if err != nil {
 		log.Printf("%v", err)
 		respondWithError(w, 401, "Incorrect email or password")
 		return
