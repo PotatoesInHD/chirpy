@@ -1,25 +1,30 @@
 package main
 
 import (
+	"database/sql"
 	"encoding/json"
 	"fmt"
-	"github.com/PotatoesInHD/chirpy/internal/auth"
-	"github.com/PotatoesInHD/chirpy/internal/database"
-	"github.com/google/uuid"
 	"io"
 	"log"
 	"net/http"
 	"time"
+
+	"github.com/PotatoesInHD/chirpy/internal/auth"
+	"github.com/PotatoesInHD/chirpy/internal/database"
+	"github.com/google/uuid"
 )
 
+// 60days
+const refreshTokenTTL = 60 * 24 * time.Hour
+
 type user struct {
-	ID               uuid.UUID `json:"id"`
-	CreatedAt        time.Time `json:"created_at"`
-	UpdatedAt        time.Time `json:"updated_at"`
-	Password         string    `json:"password"`
-	Email            string    `json:"email"`
-	ExpiresInSeconds int       `json:"expires_in_seconds"`
-	Token            string    `json:"token"`
+	ID           uuid.UUID `json:"id"`
+	CreatedAt    time.Time `json:"created_at"`
+	UpdatedAt    time.Time `json:"updated_at"`
+	Password     string    `json:"password"`
+	Email        string    `json:"email"`
+	Token        string    `json:"token"`
+	RefreshToken string    `json:"refresh_token"`
 }
 
 func handlerHealthGet(w http.ResponseWriter, r *http.Request) {
@@ -93,15 +98,29 @@ func (a *apiConfig) handlerLoginPost(w http.ResponseWriter, r *http.Request) {
 		respondWithError(w, http.StatusUnauthorized, "Incorrect email or password")
 		return
 	}
-	// check expiration time, clamp to 1hr maximum
-	expiresIn := time.Duration(decodedUser.ExpiresInSeconds) * time.Second
-	if expiresIn <= 0 || expiresIn > time.Hour {
-		expiresIn = time.Hour
-	}
+
 	// create JWT
-	tokenString, err := auth.MakeJWT(dbUser.ID, a.secret, expiresIn)
+	tokenString, err := auth.MakeJWT(dbUser.ID, a.secret, 1*time.Hour)
 	if err != nil {
-		respondWithError(w, http.StatusUnauthorized, err.Error())
+		log.Printf("%v\n", err)
+		respondWithError(w, http.StatusUnauthorized, "error authorizing user")
+		return
+	}
+	// load up db params
+	timeNow := time.Now()
+	dbTokenRefreshParams := database.InsertRefreshTokenParams{
+		Token:     auth.MakeRefreshToken(),
+		CreatedAt: timeNow,
+		UpdatedAt: timeNow,
+		ExpiresAt: sql.NullTime{Time: timeNow.Add(refreshTokenTTL)},
+		RevokedAt: sql.NullTime{},
+		UserID:    dbUser.ID,
+	}
+	// insert refresh token into db
+	dbRefreshToken, err := a.dbPtr.InsertRefreshToken(r.Context(), dbTokenRefreshParams)
+	if err != nil {
+		log.Printf("%v\n", err)
+		respondWithError(w, http.StatusInternalServerError, "database error")
 		return
 	}
 	// load up user struct for response.
@@ -110,7 +129,8 @@ func (a *apiConfig) handlerLoginPost(w http.ResponseWriter, r *http.Request) {
 		CreatedAt: dbUser.CreatedAt,
 		UpdatedAt: dbUser.UpdatedAt,
 		// dont respond with password or hash
-		Email: dbUser.Email,
-		Token: tokenString,
+		Email:        dbUser.Email,
+		Token:        tokenString,
+		RefreshToken: dbRefreshToken.Token,
 	})
 }
