@@ -21,11 +21,13 @@ type chirp struct {
 }
 
 type user struct {
-	ID        uuid.UUID `json:"id"`
-	CreatedAt time.Time `json:"created_at"`
-	UpdatedAt time.Time `json:"updated_at"`
-	Password  string    `json:"password"`
-	Email     string    `json:"email"`
+	ID               uuid.UUID `json:"id"`
+	CreatedAt        time.Time `json:"created_at"`
+	UpdatedAt        time.Time `json:"updated_at"`
+	Password         string    `json:"password"`
+	Email            string    `json:"email"`
+	ExpiresInSeconds int       `json:"expires_in_seconds"`
+	Token            string    `json:"token"`
 }
 
 func handlerHealthGet(w http.ResponseWriter, r *http.Request) {
@@ -38,8 +40,7 @@ func (a *apiConfig) handlerChirpsGet(w http.ResponseWriter, r *http.Request) {
 	// get chirps from db
 	dbChirps, err := a.dbPtr.GetChirps(r.Context())
 	if err != nil {
-		// HTTP 500 Internal Server Error
-		respondWithError(w, 500, err.Error())
+		respondWithError(w, http.StatusInternalServerError, err.Error())
 	}
 	// fill list of chirps
 	chirpSlice := make([]chirp, len(dbChirps))
@@ -50,27 +51,25 @@ func (a *apiConfig) handlerChirpsGet(w http.ResponseWriter, r *http.Request) {
 		chirpSlice[i].Body = dbChirp.Body
 		chirpSlice[i].UserID = dbChirp.UserID
 	}
-	// HTTP 200 OK, successful response status code
-	respondWithJSON(w, 200, chirpSlice)
+
+	respondWithJSON(w, http.StatusOK, chirpSlice)
 }
 
 func (a *apiConfig) handlerChirpByIDGet(w http.ResponseWriter, r *http.Request) {
 	// get {chirpID} from path value and parse the string into UUID
 	chirpID, err := uuid.Parse(r.PathValue("chirpID"))
 	if err != nil {
-		// HTTP 400 Bad Request
-		respondWithError(w, 400, fmt.Sprintf("error parsing chirp id: %v", err))
+		respondWithError(w, http.StatusNotFound, fmt.Sprintf("error parsing chirp id: %v", err))
 		return
 	}
 	// get chirp from database based on chirpID
 	dbChirp, err := a.dbPtr.GetChirp(r.Context(), chirpID)
 	if err != nil {
-		// HTTP 404 Not Found
-		respondWithError(w, 404, err.Error())
+		respondWithError(w, http.StatusNotFound, err.Error())
 		return
 	}
-	// load up user struct for response. HTTP 200 OK, successful response status code
-	respondWithJSON(w, 200, chirp{
+	// load up user struct for response.
+	respondWithJSON(w, http.StatusOK, chirp{
 		ID:        dbChirp.ID,
 		CreatedAt: dbChirp.CreatedAt,
 		UpdatedAt: dbChirp.UpdatedAt,
@@ -80,24 +79,35 @@ func (a *apiConfig) handlerChirpByIDGet(w http.ResponseWriter, r *http.Request) 
 }
 
 func (a *apiConfig) handlerChirpsPost(w http.ResponseWriter, r *http.Request) {
+	// get bearer token
+	tokenString, err := auth.GetBearerToken(r.Header)
+	if err != nil {
+		log.Printf("%v\n", err)
+		respondWithError(w, http.StatusUnauthorized, "Authentication failed")
+		return
+	}
+	// validate jwt
+	validUserID, err := auth.ValidateJWT(tokenString, a.secret)
+	if err != nil {
+		log.Printf("%v\n", err)
+		respondWithError(w, http.StatusUnauthorized, "Authentication failed")
+		return
+	}
 	// decode http request into json
 	decoder := json.NewDecoder(r.Body)
 	decodedChirp := chirp{}
 	if err := decoder.Decode(&decodedChirp); err != nil {
-		// HTTP 500 Internal Server Error
-		respondWithError(w, 500, fmt.Sprintf("error decoding http request: %v", err))
+		respondWithError(w, http.StatusInternalServerError, fmt.Sprintf("error decoding http request: %v", err))
 		return
 	}
 	// chirp body length check
 	if len(decodedChirp.Body) > 140 {
-		// HTTP 400 Bad Request
-		respondWithError(w, 400, "Chirp is too long")
+		respondWithError(w, http.StatusBadRequest, "Chirp is too long")
 		return
 	}
 	// check for bad words
 	if err := chirpFilter(decodedChirp.Body); err != nil {
-		// HTTP 400 Bad Request
-		respondWithError(w, 400, err.Error())
+		respondWithError(w, http.StatusBadRequest, err.Error())
 		return
 	}
 	// load up db params
@@ -107,17 +117,16 @@ func (a *apiConfig) handlerChirpsPost(w http.ResponseWriter, r *http.Request) {
 		CreatedAt: timeNow,
 		UpdatedAt: timeNow,
 		Body:      decodedChirp.Body,
-		UserID:    decodedChirp.UserID,
+		UserID:    validUserID,
 	}
 	// insert chirp into database
 	dbChirp, err := a.dbPtr.InsertChirp(r.Context(), dbInsertChirpParams)
 	if err != nil {
-		// HTTP 500 Internal Server Error
-		respondWithError(w, 500, err.Error())
+		respondWithError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	// load up user struct for response. HTTP 201 Created successfully response status code
-	respondWithJSON(w, 201, chirp{
+	// load up user struct for response.
+	respondWithJSON(w, http.StatusCreated, chirp{
 		ID:        dbChirp.ID,
 		CreatedAt: dbChirp.CreatedAt,
 		UpdatedAt: dbChirp.UpdatedAt,
@@ -131,15 +140,13 @@ func (a *apiConfig) handlerCreateUsersPost(w http.ResponseWriter, r *http.Reques
 	decoder := json.NewDecoder(r.Body)
 	decodedUser := user{}
 	if err := decoder.Decode(&decodedUser); err != nil {
-		// HTTP 500 Internal Server Error
-		respondWithError(w, 500, fmt.Sprintf("error decoding http request: %v", err))
+		respondWithError(w, http.StatusInternalServerError, fmt.Sprintf("error decoding http request: %v", err))
 		return
 	}
 	// get password hash to store in db
 	hashPass, err := auth.HashPassword(decodedUser.Password)
 	if err != nil {
-		// HTTP 500 Internal Server Error
-		respondWithError(w, 500, err.Error())
+		respondWithError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
 	// load up db params
@@ -154,12 +161,11 @@ func (a *apiConfig) handlerCreateUsersPost(w http.ResponseWriter, r *http.Reques
 	// create user in db
 	dbUser, err := a.dbPtr.CreateUser(r.Context(), dbCreateUserParams)
 	if err != nil {
-		// HTTP 500 Internal Server Error
-		respondWithError(w, 500, fmt.Sprintf("error creating user in db: %v", err))
+		respondWithError(w, http.StatusInternalServerError, fmt.Sprintf("error creating user in db: %v", err))
 		return
 	}
-	// load up user struct for response. HTTP 201 Created successfully response status code
-	respondWithJSON(w, 201, user{
+	// load up user struct for response.
+	respondWithJSON(w, http.StatusCreated, user{
 		ID:        dbUser.ID,
 		CreatedAt: dbUser.CreatedAt,
 		UpdatedAt: dbUser.UpdatedAt,
@@ -173,36 +179,48 @@ func (a *apiConfig) handlerLoginPost(w http.ResponseWriter, r *http.Request) {
 	decoder := json.NewDecoder(r.Body)
 	decodedUser := &user{}
 	if err := decoder.Decode(&decodedUser); err != nil {
-		// HTTP 500 Internal Server Error
-		respondWithError(w, 500, fmt.Sprintf("error decoding http request: %v", err))
+
+		respondWithError(w, http.StatusInternalServerError, fmt.Sprintf("error decoding http request: %v", err))
 		return
 	}
 	// get user from db
 	dbUser, err := a.dbPtr.GetUserByEmail(r.Context(), decodedUser.Email)
 	if err != nil {
-		log.Printf("get user by email from db: %v", err)
-		respondWithError(w, 401, "Incorrect email or password")
+		log.Printf("get user by email from db: %v\n", err)
+
+		respondWithError(w, http.StatusUnauthorized, "Incorrect email or password")
 		return
 	}
 	// check if password is a match to users hash.
 	matchPass, err := auth.CheckPasswordHash(decodedUser.Password, dbUser.HashedPassword)
 	if err != nil {
-		log.Printf("%v", err)
-		respondWithError(w, 401, "Incorrect email or password")
+		log.Printf("%v\n", err)
+		respondWithError(w, http.StatusUnauthorized, "Incorrect email or password")
 		return
 	}
 	if !matchPass {
-		respondWithError(w, 401, "Incorrect email or password")
+		respondWithError(w, http.StatusUnauthorized, "Incorrect email or password")
 		return
 	}
-
-	// load up user struct for response. HTTP 200 OK, successful response status code
-	respondWithJSON(w, 200, user{
+	// check expiration time, clamp to 1hr maximum
+	expiresIn := time.Duration(decodedUser.ExpiresInSeconds) * time.Second
+	if expiresIn <= 0 || expiresIn > time.Hour {
+		expiresIn = time.Hour
+	}
+	// create JWT
+	tokenString, err := auth.MakeJWT(dbUser.ID, a.secret, expiresIn)
+	if err != nil {
+		respondWithError(w, http.StatusUnauthorized, err.Error())
+		return
+	}
+	// load up user struct for response.
+	respondWithJSON(w, http.StatusOK, user{
 		ID:        dbUser.ID,
 		CreatedAt: dbUser.CreatedAt,
 		UpdatedAt: dbUser.UpdatedAt,
 		// dont respond with password or hash
 		Email: dbUser.Email,
+		Token: tokenString,
 	})
 
 }

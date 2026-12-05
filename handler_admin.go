@@ -20,17 +20,13 @@ func (a *apiConfig) handlerHitsGet(w http.ResponseWriter, req *http.Request) {
 
 func (a *apiConfig) handlerResetPost(w http.ResponseWriter, r *http.Request) {
 	if a.platform != "dev" {
-		// HTTP 403 Forbidden
-		respondWithError(w, 403, "access denied")
+		respondWithError(w, http.StatusForbidden, "access denied")
 		return
 	}
-
 	if err := a.dbPtr.DeleteUsers(r.Context()); err != nil {
-		// HTTP 500 Internal Server Error
-		respondWithError(w, 500, fmt.Sprintf("error deleting users: %v", err))
+		respondWithError(w, http.StatusInternalServerError, fmt.Sprintf("error deleting users: %v", err))
 		return
 	}
-
 	w.WriteHeader(http.StatusOK)
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 	a.fileServerHits.Store(0)
