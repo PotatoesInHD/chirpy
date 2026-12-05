@@ -2,7 +2,7 @@ package auth
 
 import "testing"
 
-func TestCleanInput(t *testing.T) {
+func TestHashing(t *testing.T) {
 	// test check is true
 	hash, err := HashPassword("12345")
 	if err != nil {
