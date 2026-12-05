@@ -58,6 +58,5 @@ func GetBearerToken(headers http.Header) (string, error) {
 	if len(tokenStrings) != 2 || tokenStrings[0] != "Bearer" {
 		return "", ErrInvalidAuthHeader
 	}
-
 	return tokenStrings[1], nil
 }

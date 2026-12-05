@@ -98,9 +98,8 @@ func (a *apiConfig) handlerLoginPost(w http.ResponseWriter, r *http.Request) {
 		respondWithError(w, http.StatusUnauthorized, "Incorrect email or password")
 		return
 	}
-
 	// create JWT
-	tokenString, err := auth.MakeJWT(dbUser.ID, a.secret, 1*time.Hour)
+	jwtTokenString, err := auth.MakeJWT(dbUser.ID, a.secret, 1*time.Hour)
 	if err != nil {
 		log.Printf("%v\n", err)
 		respondWithError(w, http.StatusUnauthorized, "error authorizing user")
@@ -112,7 +111,7 @@ func (a *apiConfig) handlerLoginPost(w http.ResponseWriter, r *http.Request) {
 		Token:     auth.MakeRefreshToken(),
 		CreatedAt: timeNow,
 		UpdatedAt: timeNow,
-		ExpiresAt: sql.NullTime{Time: timeNow.Add(refreshTokenTTL)},
+		ExpiresAt: sql.NullTime{Time: timeNow.Add(refreshTokenTTL), Valid: true},
 		RevokedAt: sql.NullTime{},
 		UserID:    dbUser.ID,
 	}
@@ -130,7 +129,59 @@ func (a *apiConfig) handlerLoginPost(w http.ResponseWriter, r *http.Request) {
 		UpdatedAt: dbUser.UpdatedAt,
 		// dont respond with password or hash
 		Email:        dbUser.Email,
-		Token:        tokenString,
+		Token:        jwtTokenString,
 		RefreshToken: dbRefreshToken.Token,
 	})
+}
+
+func (a *apiConfig) handlerTokenRefreshPost(w http.ResponseWriter, r *http.Request) {
+	// get bearer token
+	tokenString, err := auth.GetBearerToken(r.Header)
+	if err != nil {
+		log.Printf("%v\n", err)
+		respondWithError(w, http.StatusUnauthorized, "Authentication failed")
+		return
+	}
+	// get user and token data from db
+	dbUserToken, err := a.dbPtr.GetUserFromRefreshToken(r.Context(), tokenString)
+	if err != nil {
+		log.Printf("%v\n", err)
+		respondWithError(w, http.StatusUnauthorized, "Authentication failed")
+		return
+	}
+	// check if time now is after token expiration time. Also if revoke true that means revoke time was set.
+	if time.Now().After(dbUserToken.ExpiresAt.Time) || dbUserToken.RevokedAt.Valid {
+		respondWithError(w, http.StatusUnauthorized, "Authentication failed")
+		return
+	}
+	// create JWT
+	jwtTokenString, err := auth.MakeJWT(dbUserToken.ID, a.secret, 1*time.Hour)
+	if err != nil {
+		log.Printf("%v\n", err)
+		respondWithError(w, http.StatusUnauthorized, "error authorizing user")
+		return
+	}
+	// load up access token into anonymous struct for response
+	refreshToken := struct {
+		Token string `json:"token"`
+	}{Token: jwtTokenString}
+	respondWithJSON(w, http.StatusOK, refreshToken)
+}
+
+func (a *apiConfig) handlerTokenRevokePost(w http.ResponseWriter, r *http.Request) {
+	// get bearer token
+	tokenString, err := auth.GetBearerToken(r.Header)
+	if err != nil {
+		log.Printf("%v\n", err)
+		respondWithError(w, http.StatusUnauthorized, "Authentication failed")
+		return
+	}
+	// update db, revoke token
+	if err = a.dbPtr.RevokeToken(r.Context(), tokenString); err != nil {
+		log.Printf("%v\n", err)
+		respondWithError(w, http.StatusUnauthorized, "Authentication failed")
+		return
+	}
+	// respond with code only.
+	w.WriteHeader(http.StatusNoContent)
 }
