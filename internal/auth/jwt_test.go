@@ -2,11 +2,11 @@ package auth
 
 import (
 	"errors"
-	"testing"
-	"time"
-
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/google/uuid"
+	"net/http"
+	"testing"
+	"time"
 )
 
 func TestJWT(t *testing.T) {
@@ -88,7 +88,52 @@ func TestJWT(t *testing.T) {
 		}
 
 		if !errors.Is(err, jwt.ErrTokenExpired) {
-			t.Errorf("Expected token token expired error, Got: %v", err)
+			t.Errorf("Expected token expired error, Got: %v", err)
 		}
 	})
+
+	t.Run("test get bear token pass", func(t *testing.T) {
+		headers := http.Header{}
+		headers.Add("Authorization", "Bearer TOKEN_STRING")
+
+		tokenString, err := GetBearerToken(headers)
+		if err != nil {
+			t.Fatalf("%v", err.Error())
+		}
+
+		expected := "TOKEN_STRING"
+		if expected != tokenString {
+			t.Errorf("Expected: %v, Got: %v", expected, tokenString)
+		}
+	})
+
+	t.Run("test get bear token fail", func(t *testing.T) {
+		headers := http.Header{}
+		headers.Add("Authorization", "Bearer TOKEN_STRING")
+
+		tokenString, err := GetBearerToken(headers)
+		if err != nil {
+			t.Fatalf("%v", err.Error())
+		}
+
+		expected := "TOKEN_STRINGS"
+		if expected == tokenString {
+			t.Errorf("Expected tokens not to match: %v == %v", expected, tokenString)
+		}
+	})
+
+	t.Run("test get bear token fail for error", func(t *testing.T) {
+		headers := http.Header{}
+		headers.Add("bearer", "Bearer TOKEN_STRING")
+
+		_, err := GetBearerToken(headers)
+		if err == nil {
+			t.Fatalf("error == nil, should fail for header invalid")
+		}
+		expectedError := errors.New("authorization header invalid")
+		if !errors.Is(err, ErrInvalidAuthHeader) {
+			t.Errorf("Expected: %v, Got: %v", expectedError, err)
+		}
+	})
+
 }
