@@ -17,6 +17,7 @@ type apiConfig struct {
 	dbPtr          *database.Queries
 	platform       string
 	secret         string
+	polkaApiKey    string
 }
 
 type Server struct {
@@ -24,19 +25,30 @@ type Server struct {
 	Addr     string
 }
 
+func apiConfigSetup(db *sql.DB) apiConfig {
+	platform := os.Getenv("PLATFORM")
+	secret := os.Getenv("SECRET")
+	polkaApiKey := os.Getenv("POLKA_KEY")
+	return apiConfig{
+		fileServerHits: atomic.Int32{},
+		platform:       platform,
+		dbPtr:          database.New(db),
+		secret:         secret,
+		polkaApiKey:    polkaApiKey,
+	}
+}
+
 func main() {
 	// load env variables
 	godotenv.Load()
-	dbURL := os.Getenv("DB_URL")
-	platform := os.Getenv("PLATFORM")
-	secret := os.Getenv("SECRET")
 	// open database
+	dbURL := os.Getenv("DB_URL")
 	db, err := sql.Open("postgres", dbURL)
 	if err != nil {
 		log.Fatalf("error opening database: %v", err)
 	}
-	// config to store and access things
-	apiCfg := apiConfig{fileServerHits: atomic.Int32{}, dbPtr: database.New(db), platform: platform, secret: secret}
+	// setup config file
+	apiCfg := apiConfigSetup(db)
 	// multiplexer that routes http stuff to different handlers
 	mux := http.NewServeMux()
 	// configure server
