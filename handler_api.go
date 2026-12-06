@@ -44,7 +44,8 @@ func (a *apiConfig) handlerCreateUsersPost(w http.ResponseWriter, r *http.Reques
 	// get password hash to store in db
 	hashPass, err := auth.HashPassword(decodedUser.Password)
 	if err != nil {
-		respondWithError(w, http.StatusInternalServerError, err.Error())
+		log.Printf("%v", err)
+		respondWithError(w, http.StatusInternalServerError, "error creating hash")
 		return
 	}
 	// load up db params

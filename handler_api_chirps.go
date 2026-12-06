@@ -22,7 +22,8 @@ func (a *apiConfig) handlerChirpsGet(w http.ResponseWriter, r *http.Request) {
 	// get chirps from db
 	dbChirps, err := a.dbPtr.GetChirps(r.Context())
 	if err != nil {
-		respondWithError(w, http.StatusInternalServerError, err.Error())
+		log.Printf("%v\n", err)
+		respondWithError(w, http.StatusInternalServerError, "couldn't retrieve chirps")
 	}
 	// fill list of chirps
 	chirpSlice := make([]chirp, len(dbChirps))
@@ -48,7 +49,8 @@ func (a *apiConfig) handlerChirpByIDGet(w http.ResponseWriter, r *http.Request) 
 	// get chirp from database based on chirpID
 	dbChirp, err := a.dbPtr.GetChirp(r.Context(), chirpID)
 	if err != nil {
-		respondWithError(w, http.StatusNotFound, err.Error())
+		log.Printf("%v\n", err)
+		respondWithError(w, http.StatusNotFound, "chirp doesn't exist")
 		return
 	}
 	// load up user struct for response.
@@ -106,7 +108,8 @@ func (a *apiConfig) handlerChirpsPost(w http.ResponseWriter, r *http.Request) {
 	// insert chirp into database
 	dbChirp, err := a.dbPtr.InsertChirp(r.Context(), dbInsertChirpParams)
 	if err != nil {
-		respondWithError(w, http.StatusInternalServerError, err.Error())
+		log.Printf("%v\n", err)
+		respondWithError(w, http.StatusInternalServerError, "error creating chirp")
 		return
 	}
 	// load up user struct for response.
@@ -117,4 +120,49 @@ func (a *apiConfig) handlerChirpsPost(w http.ResponseWriter, r *http.Request) {
 		Body:      dbChirp.Body,
 		UserID:    dbChirp.UserID,
 	})
+}
+
+func (a *apiConfig) handlerChirpByIDDelete(w http.ResponseWriter, r *http.Request) {
+	// get bearer token
+	tokenString, err := auth.GetBearerToken(r.Header)
+	if err != nil {
+		log.Printf("%v\n", err)
+		respondWithError(w, http.StatusUnauthorized, "Authentication failed")
+		return
+	}
+	// validate jwt
+	validUserID, err := auth.ValidateJWT(tokenString, a.secret)
+	if err != nil {
+		log.Printf("%v\n", err)
+		respondWithError(w, http.StatusUnauthorized, "Authentication failed")
+		return
+	}
+	// get {chirpID} from path value and parse the string into UUID
+	chirpID, err := uuid.Parse(r.PathValue("chirpID"))
+	if err != nil {
+		log.Printf("%v", err)
+		respondWithError(w, http.StatusNotFound, "error getting chirp id")
+		return
+	}
+	// get chirp from database based on chirpID
+	dbChirp, err := a.dbPtr.GetChirp(r.Context(), chirpID)
+	if err != nil {
+		log.Printf("%v\n", err)
+		respondWithError(w, http.StatusNotFound, "chirp doesn't exist")
+		return
+	}
+	// confirm user id's match
+	if dbChirp.UserID != validUserID {
+		respondWithError(w, http.StatusForbidden, "Not authorized to delete this chirp")
+		return
+	}
+	// load up db params
+	dbDeleteChirpParams := database.DeleteChirpParams{ID: dbChirp.ID, UserID: validUserID}
+	// delete chirp from db
+	if err := a.dbPtr.DeleteChirp(r.Context(), dbDeleteChirpParams); err != nil {
+		log.Printf("%v\n", err)
+		respondWithError(w, http.StatusInternalServerError, "error deleting chirp")
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }

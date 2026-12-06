@@ -45,6 +45,7 @@ func main() {
 	mux.HandleFunc("GET /api/healthz", handlerHealthGet)
 	mux.HandleFunc("GET /api/chirps", apiCfg.handlerChirpsGet)
 	mux.HandleFunc("GET /api/chirps/{chirpID}", apiCfg.handlerChirpByIDGet)
+	mux.HandleFunc("DELETE /api/chirps/{chirpID}", apiCfg.handlerChirpByIDDelete)
 	mux.HandleFunc("POST /api/chirps", apiCfg.handlerChirpsPost)
 	mux.HandleFunc("POST /api/users", apiCfg.handlerCreateUsersPost)
 	mux.HandleFunc("POST /api/login", apiCfg.handlerLoginPost)
