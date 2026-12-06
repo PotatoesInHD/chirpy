@@ -24,6 +24,7 @@ type user struct {
 	Email        string    `json:"email"`
 	Token        string    `json:"token"`
 	RefreshToken string    `json:"refresh_token"`
+	IsChirpyRed  bool      `json:"is_chirpy_red"`
 }
 
 func handlerHealthGet(w http.ResponseWriter, r *http.Request) {
@@ -70,7 +71,8 @@ func (a *apiConfig) handlerCreateUsersPost(w http.ResponseWriter, r *http.Reques
 		CreatedAt: dbUser.CreatedAt,
 		UpdatedAt: dbUser.UpdatedAt,
 		// dont respond with password or hash
-		Email: dbUser.Email,
+		Email:       dbUser.Email,
+		IsChirpyRed: dbUser.IsChirpyRed,
 	})
 }
 
@@ -134,6 +136,7 @@ func (a *apiConfig) handlerLoginPost(w http.ResponseWriter, r *http.Request) {
 		Email:        dbUser.Email,
 		Token:        jwtTokenString,
 		RefreshToken: dbRefreshToken.Token,
+		IsChirpyRed:  dbUser.IsChirpyRed,
 	})
 }
 
@@ -238,6 +241,48 @@ func (a *apiConfig) handlerUpdateUsersPut(w http.ResponseWriter, r *http.Request
 		CreatedAt: dbUser.CreatedAt,
 		UpdatedAt: dbUser.UpdatedAt,
 		// dont respond with password or hash
-		Email: dbUser.Email,
+		Email:       dbUser.Email,
+		IsChirpyRed: dbUser.IsChirpyRed,
 	})
+}
+
+func (a *apiConfig) handlerChirpyUpgradePost(w http.ResponseWriter, r *http.Request) {
+	type reqData struct {
+		UserId string `json:"user_id"`
+	}
+	type rootReq struct {
+		Event string  `json:"event"`
+		Data  reqData `json:"data"`
+	}
+	// decode http request json into struct
+	decoder := json.NewDecoder(r.Body)
+	decodedReq := rootReq{}
+	if err := decoder.Decode(&decodedReq); err != nil {
+		log.Printf("%v", err)
+		respondWithError(w, http.StatusInternalServerError, "error executing http request")
+		return
+	}
+	// if not upgrade event then return no content
+	if decodedReq.Event != "user.upgraded" {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	// parse id into uuid to lookup in db
+	parsedUUID, err := uuid.Parse(decodedReq.Data.UserId)
+	if err != nil {
+		log.Printf("%v", err)
+		respondWithError(w, http.StatusBadRequest, "error invalid id")
+		return
+	}
+	// updgrade user to chirpy red
+	if decodedReq.Event == "user.upgraded" {
+		_, err = a.dbPtr.UpdateUserChirpyRed(r.Context(), parsedUUID)
+		if err != nil {
+			log.Printf("%v", err)
+			respondWithError(w, http.StatusNotFound, "error upgrading user")
+			return
+		}
+	}
+	// respond with code only.
+	w.WriteHeader(http.StatusNoContent)
 }

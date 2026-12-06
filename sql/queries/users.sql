@@ -1,7 +1,7 @@
 
 -- name: CreateUser :one
-INSERT INTO users (id, created_at, updated_at, hashed_password, email)
-VALUES ($1, $2, $3, $4, $5)
+INSERT INTO users (id, created_at, updated_at, hashed_password, email, is_chirpy_red)
+VALUES ($1, $2, $3, $4, $5, $6)
 RETURNING *;
 
 -- name: DeleteUsers :exec
@@ -25,4 +25,10 @@ WHERE refresh_tokens.token = $1;
 UPDATE users
 SET email = $1, hashed_password = $2, updated_at = NOW()
 WHERE id = $3
+RETURNING *;
+
+-- name: UpdateUserChirpyRed :one
+UPDATE users
+SET is_chirpy_red = TRUE, updated_at = NOW()
+WHERE id = $1
 RETURNING *;
