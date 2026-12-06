@@ -13,29 +13,6 @@ import (
 	"github.com/google/uuid"
 )
 
-const getUserFromRefreshToken = `-- name: GetUserFromRefreshToken :one
-SELECT
-    refresh_tokens.expires_at,
-    refresh_tokens.revoked_at,
-    users.ID
-FROM refresh_tokens
-INNER JOIN users ON users.ID = refresh_tokens.user_id
-WHERE $1 = refresh_tokens.token
-`
-
-type GetUserFromRefreshTokenRow struct {
-	ExpiresAt sql.NullTime
-	RevokedAt sql.NullTime
-	ID        uuid.UUID
-}
-
-func (q *Queries) GetUserFromRefreshToken(ctx context.Context, token string) (GetUserFromRefreshTokenRow, error) {
-	row := q.db.QueryRowContext(ctx, getUserFromRefreshToken, token)
-	var i GetUserFromRefreshTokenRow
-	err := row.Scan(&i.ExpiresAt, &i.RevokedAt, &i.ID)
-	return i, err
-}
-
 const insertRefreshToken = `-- name: InsertRefreshToken :one
 INSERT into refresh_tokens(
     token,
@@ -82,7 +59,7 @@ func (q *Queries) InsertRefreshToken(ctx context.Context, arg InsertRefreshToken
 const revokeToken = `-- name: RevokeToken :exec
 UPDATE refresh_tokens
 SET revoked_at = NOW(), updated_at = NOW()
-WHERE $1 = token
+WHERE token = $1
 `
 
 func (q *Queries) RevokeToken(ctx context.Context, token string) error {

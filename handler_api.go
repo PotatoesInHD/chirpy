@@ -3,7 +3,6 @@ package main
 import (
 	"database/sql"
 	"encoding/json"
-	"fmt"
 	"io"
 	"log"
 	"net/http"
@@ -34,11 +33,12 @@ func handlerHealthGet(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *apiConfig) handlerCreateUsersPost(w http.ResponseWriter, r *http.Request) {
-	// decode http request into json
+	// decode http request json into struct
 	decoder := json.NewDecoder(r.Body)
 	decodedUser := user{}
 	if err := decoder.Decode(&decodedUser); err != nil {
-		respondWithError(w, http.StatusInternalServerError, fmt.Sprintf("error decoding http request: %v", err))
+		log.Printf("%v", err)
+		respondWithError(w, http.StatusInternalServerError, "error executing http request")
 		return
 	}
 	// get password hash to store in db
@@ -59,7 +59,8 @@ func (a *apiConfig) handlerCreateUsersPost(w http.ResponseWriter, r *http.Reques
 	// create user in db
 	dbUser, err := a.dbPtr.CreateUser(r.Context(), dbCreateUserParams)
 	if err != nil {
-		respondWithError(w, http.StatusInternalServerError, fmt.Sprintf("error creating user in db: %v", err))
+		log.Printf("%v", err)
+		respondWithError(w, http.StatusInternalServerError, "error creating user in db")
 		return
 	}
 	// load up user struct for response.
@@ -73,11 +74,12 @@ func (a *apiConfig) handlerCreateUsersPost(w http.ResponseWriter, r *http.Reques
 }
 
 func (a *apiConfig) handlerLoginPost(w http.ResponseWriter, r *http.Request) {
-	// decode http request into json
+	// decode http request json into struct
 	decoder := json.NewDecoder(r.Body)
 	decodedUser := &user{}
 	if err := decoder.Decode(&decodedUser); err != nil {
-		respondWithError(w, http.StatusInternalServerError, fmt.Sprintf("error decoding http request: %v", err))
+		log.Printf("%v", err)
+		respondWithError(w, http.StatusInternalServerError, "error decoding http request")
 		return
 	}
 	// get user from db
@@ -143,7 +145,7 @@ func (a *apiConfig) handlerTokenRefreshPost(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	// get user and token data from db
-	dbUserToken, err := a.dbPtr.GetUserFromRefreshToken(r.Context(), tokenString)
+	dbUserToken, err := a.dbPtr.GetUserByRefreshToken(r.Context(), tokenString)
 	if err != nil {
 		log.Printf("%v\n", err)
 		respondWithError(w, http.StatusUnauthorized, "Authentication failed")
@@ -184,4 +186,57 @@ func (a *apiConfig) handlerTokenRevokePost(w http.ResponseWriter, r *http.Reques
 	}
 	// respond with code only.
 	w.WriteHeader(http.StatusNoContent)
+}
+
+func (a *apiConfig) handlerUpdateUsersPut(w http.ResponseWriter, r *http.Request) {
+	// get bearer token
+	tokenString, err := auth.GetBearerToken(r.Header)
+	if err != nil {
+		log.Printf("%v\n", err)
+		respondWithError(w, http.StatusUnauthorized, "Authentication failed")
+		return
+	}
+	// validate jwt
+	validUserID, err := auth.ValidateJWT(tokenString, a.secret)
+	if err != nil {
+		log.Printf("%v\n", err)
+		respondWithError(w, http.StatusUnauthorized, "Authentication failed")
+		return
+	}
+	// decode http request json into struct
+	decoder := json.NewDecoder(r.Body)
+	decodedUser := user{}
+	if err := decoder.Decode(&decodedUser); err != nil {
+		log.Printf("%v", err)
+		respondWithError(w, http.StatusInternalServerError, "error executing http request")
+		return
+	}
+	// create new hashed pass
+	hashedPass, err := auth.HashPassword(decodedUser.Password)
+	if err != nil {
+		log.Printf("%v", err)
+		respondWithError(w, http.StatusInternalServerError, "could not update password")
+		return
+	}
+	// load up db params struct
+	dbUpdateUserPassEmailParams := database.UpdateUserPassEmailParams{
+		Email:          decodedUser.Email,
+		ID:             validUserID,
+		HashedPassword: hashedPass,
+	}
+	// update pass and email in db
+	dbUser, err := a.dbPtr.UpdateUserPassEmail(r.Context(), dbUpdateUserPassEmailParams)
+	if err != nil {
+		log.Printf("%v", err)
+		respondWithError(w, http.StatusInternalServerError, "could not update email and password")
+		return
+	}
+	// load up user struct for response.
+	respondWithJSON(w, http.StatusOK, user{
+		ID:        dbUser.ID,
+		CreatedAt: dbUser.CreatedAt,
+		UpdatedAt: dbUser.UpdatedAt,
+		// dont respond with password or hash
+		Email: dbUser.Email,
+	})
 }

@@ -50,6 +50,7 @@ func main() {
 	mux.HandleFunc("POST /api/login", apiCfg.handlerLoginPost)
 	mux.HandleFunc("POST /api/refresh", apiCfg.handlerTokenRefreshPost)
 	mux.HandleFunc("POST /api/revoke", apiCfg.handlerTokenRevokePost)
+	mux.HandleFunc("PUT /api/users", apiCfg.handlerUpdateUsersPut)
 	// configure admin handlers and patterns
 	mux.HandleFunc("GET /admin/metrics", apiCfg.handlerHitsGet)
 	mux.HandleFunc("POST /admin/reset", apiCfg.handlerResetPost)

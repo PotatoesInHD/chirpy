@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 )
 
@@ -27,7 +28,8 @@ func (a *apiConfig) handlerResetPost(w http.ResponseWriter, r *http.Request) {
 	}
 	// resets database
 	if err := a.dbPtr.DeleteUsers(r.Context()); err != nil {
-		respondWithError(w, http.StatusInternalServerError, fmt.Sprintf("error deleting users: %v", err))
+		log.Printf("%v", err)
+		respondWithError(w, http.StatusInternalServerError, "error deleting users")
 		return
 	}
 	// clears file server hit count

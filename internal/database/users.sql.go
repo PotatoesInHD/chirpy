@@ -7,6 +7,7 @@ package database
 
 import (
 	"context"
+	"database/sql"
 	"time"
 
 	"github.com/google/uuid"
@@ -60,6 +61,65 @@ SELECT id, created_at, updated_at, email, hashed_password FROM users WHERE email
 
 func (q *Queries) GetUserByEmail(ctx context.Context, email string) (User, error) {
 	row := q.db.QueryRowContext(ctx, getUserByEmail, email)
+	var i User
+	err := row.Scan(
+		&i.ID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.Email,
+		&i.HashedPassword,
+	)
+	return i, err
+}
+
+const getUserByRefreshToken = `-- name: GetUserByRefreshToken :one
+SELECT
+    refresh_tokens.expires_at,
+    refresh_tokens.revoked_at,
+    users.ID,
+    users.email,
+    users.hashed_password
+FROM refresh_tokens
+INNER JOIN users ON users.ID = refresh_tokens.user_id
+WHERE refresh_tokens.token = $1
+`
+
+type GetUserByRefreshTokenRow struct {
+	ExpiresAt      sql.NullTime
+	RevokedAt      sql.NullTime
+	ID             uuid.UUID
+	Email          string
+	HashedPassword string
+}
+
+func (q *Queries) GetUserByRefreshToken(ctx context.Context, token string) (GetUserByRefreshTokenRow, error) {
+	row := q.db.QueryRowContext(ctx, getUserByRefreshToken, token)
+	var i GetUserByRefreshTokenRow
+	err := row.Scan(
+		&i.ExpiresAt,
+		&i.RevokedAt,
+		&i.ID,
+		&i.Email,
+		&i.HashedPassword,
+	)
+	return i, err
+}
+
+const updateUserPassEmail = `-- name: UpdateUserPassEmail :one
+UPDATE users
+SET email = $1, hashed_password = $2, updated_at = NOW()
+WHERE id = $3
+RETURNING id, created_at, updated_at, email, hashed_password
+`
+
+type UpdateUserPassEmailParams struct {
+	Email          string
+	HashedPassword string
+	ID             uuid.UUID
+}
+
+func (q *Queries) UpdateUserPassEmail(ctx context.Context, arg UpdateUserPassEmailParams) (User, error) {
+	row := q.db.QueryRowContext(ctx, updateUserPassEmail, arg.Email, arg.HashedPassword, arg.ID)
 	var i User
 	err := row.Scan(
 		&i.ID,

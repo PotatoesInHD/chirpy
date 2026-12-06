@@ -2,7 +2,6 @@ package main
 
 import (
 	"encoding/json"
-	"fmt"
 	"github.com/PotatoesInHD/chirpy/internal/auth"
 	"github.com/PotatoesInHD/chirpy/internal/database"
 	"github.com/google/uuid"
@@ -42,7 +41,8 @@ func (a *apiConfig) handlerChirpByIDGet(w http.ResponseWriter, r *http.Request) 
 	// get {chirpID} from path value and parse the string into UUID
 	chirpID, err := uuid.Parse(r.PathValue("chirpID"))
 	if err != nil {
-		respondWithError(w, http.StatusNotFound, fmt.Sprintf("error parsing chirp id: %v", err))
+		log.Printf("%v", err)
+		respondWithError(w, http.StatusNotFound, "error getting chirp id")
 		return
 	}
 	// get chirp from database based on chirpID
@@ -76,11 +76,12 @@ func (a *apiConfig) handlerChirpsPost(w http.ResponseWriter, r *http.Request) {
 		respondWithError(w, http.StatusUnauthorized, "Authentication failed")
 		return
 	}
-	// decode http request into json
+	// decode http request json into struct
 	decoder := json.NewDecoder(r.Body)
 	decodedChirp := chirp{}
 	if err := decoder.Decode(&decodedChirp); err != nil {
-		respondWithError(w, http.StatusInternalServerError, fmt.Sprintf("error decoding http request: %v", err))
+		log.Printf("%v", err)
+		respondWithError(w, http.StatusInternalServerError, "error decoding http request")
 		return
 	}
 	// chirp body length check
