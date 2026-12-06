@@ -254,6 +254,16 @@ func (a *apiConfig) handlerChirpyUpgradePost(w http.ResponseWriter, r *http.Requ
 		Event string  `json:"event"`
 		Data  reqData `json:"data"`
 	}
+	// validate api key
+	apiKey, err := auth.GetApiKey(r.Header)
+	if err != nil {
+		log.Printf("%v\n", err)
+		respondWithError(w, http.StatusUnauthorized, "Authentication failed")
+		return
+	} else if a.polkaApiKey != apiKey {
+		respondWithError(w, http.StatusUnauthorized, "Authentication failed")
+		return
+	}
 	// decode http request json into struct
 	decoder := json.NewDecoder(r.Body)
 	decodedReq := rootReq{}

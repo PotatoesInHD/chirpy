@@ -5,12 +5,8 @@ import (
 	"fmt"
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/google/uuid"
-	"net/http"
-	"strings"
 	"time"
 )
-
-var ErrInvalidAuthHeader = errors.New("authorization header invalid")
 
 func MakeJWT(userID uuid.UUID, tokenSecret string, expiresIn time.Duration) (string, error) {
 	// create json web token
@@ -49,14 +45,4 @@ func ValidateJWT(tokenString, tokenSecret string) (uuid.UUID, error) {
 		return uuid.UUID{}, fmt.Errorf("error parsing jwt uuid: %w", err)
 	}
 	return usersID, nil
-}
-
-func GetBearerToken(headers http.Header) (string, error) {
-	authValue := headers.Get("Authorization")
-	tokenStrings := strings.Fields(authValue)
-
-	if len(tokenStrings) != 2 || tokenStrings[0] != "Bearer" {
-		return "", ErrInvalidAuthHeader
-	}
-	return tokenStrings[1], nil
 }
